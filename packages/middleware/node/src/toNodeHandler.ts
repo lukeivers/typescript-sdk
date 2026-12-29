@@ -287,7 +287,10 @@ export async function toWebRequest(req: NodeIncomingMessageLike, parsedBody?: un
     // HTTP/2 requests carry their authority as the `:authority` pseudo-header,
     // usually with no `host` entry at all (mirrors Node's `request.authority`).
     const host = singleHeaderValue(req.headers['host']) ?? singleHeaderValue(req.headers[':authority']) ?? 'localhost';
-    const url = `http://${host}${req.url ?? '/'}`;
+    const target = req.url ?? '/';
+    // An absolute-form request target (RFC 9112 §3.2.2) already is the full URL;
+    // its authority takes precedence over `host`. Schemes are case-insensitive.
+    const url = /^https?:\/\//i.test(target) ? target : `http://${host}${target}`;
 
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) {

@@ -204,6 +204,23 @@ describe('toWebRequest', () => {
         expect(new URL(withoutHost.url).host).toBe('localhost');
     });
 
+    it.each([
+        ['http://localhost:3000/mcp?b=1', 'http://localhost:3000/mcp?b=1'],
+        ['https://api.example.test/mcp', 'https://api.example.test/mcp'],
+        ['HTTP://api.example.test/mcp', 'http://api.example.test/mcp']
+    ])('uses the absolute-form request target %s as the URL, whatever the Host header says', async (url, expected) => {
+        const request = await toWebRequest(nodeRequest({ method: 'GET', url, headers: { host: 'other.example.test' } }));
+        expect(request.url).toBe(expected);
+        expect(request.headers.get('host')).toBe('other.example.test');
+    });
+
+    it('still resolves an origin-form target that contains an absolute URL against the Host header', async () => {
+        const request = await toWebRequest(
+            nodeRequest({ method: 'GET', url: '/mcp?next=http://other.example.test/', headers: { host: 'localhost:3000' } })
+        );
+        expect(request.url).toBe('http://localhost:3000/mcp?next=http://other.example.test/');
+    });
+
     it('derives the URL host from :authority for an HTTP/2 request (no host header) and drops pseudo-headers', async () => {
         // A real HTTP/2 client sends only the pseudo-header — no `host` entry.
         const request = await toWebRequest(

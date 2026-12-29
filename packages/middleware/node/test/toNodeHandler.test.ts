@@ -85,6 +85,18 @@ describe('toNodeHandler', () => {
         expect(await body()).toContain('node face');
     });
 
+    it('serves a request whose target is in absolute form', async () => {
+        const { factory } = testFactory();
+        const node = toNodeHandler(createMcpHandler(factory));
+
+        const { req, res, body } = nodeRequestResponse(modernToolsCall('echo', { text: 'absolute form' }));
+        req.url = 'http://localhost:3000/mcp';
+        req.headers['host'] = 'localhost:3000';
+        await node(req, res);
+        expect(res.statusCode).toBe(200);
+        expect(await body()).toContain('absolute form');
+    });
+
     it('prefers a pre-parsed body over the request stream', async () => {
         const { factory } = testFactory();
         const node = toNodeHandler(createMcpHandler(factory));
