@@ -17,6 +17,18 @@ import type { CryptoKey, JWK } from 'jose';
 
 import type { AddClientAuthentication, OAuthClientProvider } from './auth';
 
+const PKCS8_PEM_HEADER = '-----BEGIN PRIVATE KEY-----';
+
+/** Returns PKCS#8 key bytes as the PEM string `jose.importPKCS8` requires; bytes that are already PEM text are only decoded. */
+function pkcs8BytesToPem(bytes: Uint8Array): string {
+    const text = new TextDecoder().decode(bytes);
+    if (text.startsWith(PKCS8_PEM_HEADER)) {
+        return text;
+    }
+    const base64 = btoa(Array.from(bytes, byte => String.fromCodePoint(byte)).join(''));
+    return `${PKCS8_PEM_HEADER}\n${base64}\n-----END PRIVATE KEY-----`;
+}
+
 /**
  * Helper to produce a `private_key_jwt` client authentication function.
  *
@@ -78,8 +90,8 @@ export function createPrivateKeyJwtAuth(options: {
                 throw new Error(`Unsupported algorithm ${alg}`);
             }
         } else if (options.privateKey instanceof Uint8Array) {
-            // Assume PKCS#8 DER in Uint8Array for asymmetric algorithms
-            key = alg.startsWith('HS') ? options.privateKey : await jose.importPKCS8(new TextDecoder().decode(options.privateKey), alg);
+            // PKCS#8 DER (or the bytes of a PKCS#8 PEM file) for asymmetric algorithms
+            key = alg.startsWith('HS') ? options.privateKey : await jose.importPKCS8(pkcs8BytesToPem(options.privateKey), alg);
         } else {
             // Treat as JWK
             key = await jose.importJWK(options.privateKey as JWK, alg);
