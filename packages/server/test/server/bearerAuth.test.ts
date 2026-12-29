@@ -62,12 +62,22 @@ describe('verifyBearerToken', () => {
         });
     });
 
-    it('enforces requiredScopes before expiry (matching the Express middleware order)', async () => {
-        // Expired AND missing a scope: the scope failure wins, as it always has.
-        const verifier = verifierReturning({ ...validAuthInfo, scopes: ['read'], expiresAt: Date.now() / 1000 - 100 });
+    it('rejects an unexpired token missing a required scope with insufficient_scope', async () => {
+        const verifier = verifierReturning({ ...validAuthInfo, scopes: ['read'] });
         await expect(verifyBearerToken('Bearer t', { verifier, requiredScopes: ['read', 'write'] })).rejects.toMatchObject({
             code: OAuthErrorCode.InsufficientScope,
             message: 'Insufficient scope'
+        });
+    });
+
+    it.each([
+        ['expired', Date.now() / 1000 - 100, 'Token has expired'],
+        ['without an expiration time', undefined, 'Token has no expiration time']
+    ])('rejects a token %s with invalid_token even when it also lacks a required scope', async (_case, expiresAt, message) => {
+        const verifier = verifierReturning({ ...validAuthInfo, scopes: ['read'], expiresAt });
+        await expect(verifyBearerToken('Bearer t', { verifier, requiredScopes: ['read', 'write'] })).rejects.toMatchObject({
+            code: OAuthErrorCode.InvalidToken,
+            message
         });
     });
 
@@ -240,6 +250,16 @@ describe('requireBearerAuth (web-standard)', () => {
         });
         const result = await gate(new Request('https://api.example.com/mcp', { headers: { authorization: 'Bearer t' } }));
         expect((result as Response).status).toBe(403);
+    });
+
+    it('resolves to a 401 Response when the token is expired and scopes are missing', async () => {
+        const gate = requireBearerAuth({
+            verifier: verifierReturning({ ...validAuthInfo, scopes: ['read'], expiresAt: Date.now() / 1000 - 100 }),
+            requiredScopes: ['read', 'write']
+        });
+        const response = (await gate(new Request('https://api.example.com/mcp', { headers: { authorization: 'Bearer t' } }))) as Response;
+        expect(response.status).toBe(401);
+        expect(response.headers.get('WWW-Authenticate')).toContain('error="invalid_token"');
     });
 
     it('passes expectedResource through to the token check', async () => {

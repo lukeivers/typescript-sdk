@@ -134,8 +134,8 @@ export function buildWwwAuthenticateHeader(
  *
  * The runtime-neutral core of Bearer authentication: it parses the header,
  * runs the verifier, compares the token's resource with `expectedResource`,
- * enforces `requiredScopes`, and rejects tokens without an
- * expiration or past it. On any failure it throws an {@link OAuthError} —
+ * rejects tokens without an expiration or past it, and then enforces
+ * `requiredScopes`. On any failure it throws an {@link OAuthError} —
  * pass that to {@link bearerAuthChallengeResponse} for the matching HTTP
  * answer, or use {@link requireBearerAuth} to get both steps as one call.
  *
@@ -164,19 +164,21 @@ export async function verifyBearerToken(
         throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token was not issued for this resource');
     }
 
-    // Check if token has the required scopes (if any)
-    if (requiredScopes.length > 0) {
-        const hasAllScopes = requiredScopes.every(scope => authInfo.scopes.includes(scope));
-        if (!hasAllScopes) {
-            throw new OAuthError(OAuthErrorCode.InsufficientScope, 'Insufficient scope');
-        }
-    }
-
     // Check if the token is set to expire or if it is expired
     if (typeof authInfo.expiresAt !== 'number' || Number.isNaN(authInfo.expiresAt)) {
         throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token has no expiration time');
     } else if (authInfo.expiresAt < Date.now() / 1000) {
         throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token has expired');
+    }
+
+    // Check if token has the required scopes (if any). This comes after every
+    // invalid_token check: a client answers insufficient_scope with step-up
+    // authorization, which is wrong for a token it should refresh.
+    if (requiredScopes.length > 0) {
+        const hasAllScopes = requiredScopes.every(scope => authInfo.scopes.includes(scope));
+        if (!hasAllScopes) {
+            throw new OAuthError(OAuthErrorCode.InsufficientScope, 'Insufficient scope');
+        }
     }
 
     // Hand the gate's discovery configuration inward with the verified token,
